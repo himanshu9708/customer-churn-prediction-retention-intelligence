@@ -1,41 +1,15 @@
-# Phase 12 — Testing & CI/CD
+# Testing
 
-## Test layers
-
-### Unit tests
-
-Validate deterministic business logic such as risk-tier classification and intervention rules.
+Run from the project root after activating the environment.
 
 ```bash
-pytest tests/unit -q
+sh scripts/check_project.sh
+python -m pytest
+sh scripts/check_install.sh
 ```
 
-### API tests
+The first command checks required files and Python compilation. Pytest covers validation, cleaning, training splits, scoring, retention rules, SHAP, authentication, rate limiting and dashboard uploads. Tests use small examples and do not require trained project models.
 
-Validate FastAPI endpoints without requiring a live server.
+The installation check uses a temporary copy of the source with the active Python environment. It generates 300 fictional rows, runs all six pipeline stages, checks API access and prediction consistency, then exercises the dashboard overview and individual prediction form. Temporary outputs are removed on exit.
 
-```bash
-pytest tests/api -q
-```
-
-### Full test suite
-
-```bash
-pytest -q
-```
-
-## CI
-
-GitHub Actions runs on pushes and pull requests targeting `main`.
-
-The workflow:
-
-1. Checks out the repository.
-2. Installs Python 3.12.
-3. Installs project dependencies.
-4. Runs the project structure/compilation check.
-5. Runs the pytest suite.
-
-## Important limitation
-
-The CI workflow tests application logic and the API health endpoint. It does not retrain the ML models on every commit. Model training is computationally heavier and should be handled by a dedicated training/release workflow when needed.
+GitHub Actions is configured to run the tests and the [Docker check](../deployment/README.md) on pushes and pull requests to main. Verify the result in the Actions tab after pushing.

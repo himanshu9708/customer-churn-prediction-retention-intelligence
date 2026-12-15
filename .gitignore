@@ -33,3 +33,14 @@ models/*
 # Logs
 *.log
 docs/retention/customer_retention_priorities.csv
+
+reports/quality/
+
+# Local customer explanations
+reports/explanations/
+
+# Local input files and secrets
+data/raw/
+.streamlit/secrets.toml
+.env.*
+!.env.example

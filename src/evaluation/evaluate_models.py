@@ -1,7 +1,5 @@
 """Phase 8: model evaluation, threshold analysis, and explainability."""
-from pathlib import Path
 import json
-import warnings
 
 import joblib
 import numpy as np
@@ -9,7 +7,6 @@ import pandas as pd
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import (
     average_precision_score,
-    classification_report,
     confusion_matrix,
     f1_score,
     precision_score,
@@ -17,29 +14,14 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_PATH = PROJECT_ROOT / "data" / "processed" / "customer_churn_features.csv"
-MODEL_DIR = PROJECT_ROOT / "models"
-OUTPUT_DIR = PROJECT_ROOT / "docs" / "model_evaluation"
-RANDOM_STATE = 42
-
-
-def load_test_data():
-    """Recreate the deterministic Phase 7 holdout."""
-    from sklearn.model_selection import train_test_split
-
-    df = pd.read_csv(DATA_PATH)
-    X = df.drop(columns=["Churn"])
-    y = df["Churn"].astype(int)
-    _, X_test, _, y_test = train_test_split(
-        X, y, test_size=0.20, stratify=y, random_state=RANDOM_STATE
-    )
-    return X_test, y_test
+from src.config.settings import MODEL_DIR, EVAL_DIR, PROJECT_ROOT
+from src.evaluation.diagnostics import calibration_table, rank_models, scores
+from src.models.train_models import load_data, split_data, RANDOM_STATE
 
 
 def threshold_table(y_true, probabilities):
     rows = []
-    for threshold in np.arange(0.10, 0.91, 0.05):
+    for threshold in np.round(np.arange(0.10, 0.91, 0.05), 2):
         pred = (probabilities >= threshold).astype(int)
         rows.append({
             "threshold": round(float(threshold), 2),
@@ -66,11 +48,15 @@ def evaluate_model(path, X_test, y_test):
         "confusion_matrix_at_0_50": confusion_matrix(y_test, predictions).tolist(),
     }
 
+    metrics.update(scores(y_test, probabilities))
+    calibration_table(y_test, probabilities).to_csv(
+        EVAL_DIR / f"{path.stem}_calibration.csv", index=False
+    )
     threshold_table(y_test, probabilities).to_csv(
-        OUTPUT_DIR / f"{path.stem}_thresholds.csv", index=False
+        EVAL_DIR / f"{path.stem}_thresholds.csv", index=False
     )
 
-    with open(OUTPUT_DIR / f"{path.stem}_evaluation.json", "w") as f:
+    with open(EVAL_DIR / f"{path.stem}_evaluation.json", "w") as f:
         json.dump(metrics, f, indent=2)
 
     # Permutation importance on a bounded test sample keeps evaluation practical.
@@ -96,43 +82,44 @@ def evaluate_model(path, X_test, y_test):
     }).sort_values("importance_mean", ascending=False)
 
     importance_df.to_csv(
-        OUTPUT_DIR / f"{path.stem}_permutation_importance.csv", index=False
+        EVAL_DIR / f"{path.stem}_permutation_importance.csv", index=False
     )
 
     return metrics
 
 
 def main():
-    warnings.filterwarnings("ignore")
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    EVAL_DIR.mkdir(parents=True, exist_ok=True)
 
-    X_test, y_test = load_test_data()
-    model_paths = sorted(MODEL_DIR.glob("*.joblib"))
-
-    if not model_paths:
-        raise FileNotFoundError(
-            "No trained model artifacts found. Run Phase 7 first: "
-            "python -m src.models.train_models"
-        )
+    _, X_test, _, y_test = split_data(*load_data())
+    training = pd.read_csv(PROJECT_ROOT / "docs/model_results/model_comparison.csv")
+    if "cv_average_precision" in training:
+        ranked = rank_models(training)
+        champion = ranked.iloc[0]["model"]
+    else:
+        # Older reports do not have training-fold average precision.
+        ranked = training
+        champion = None
+    model_paths = [MODEL_DIR / f"{name}.joblib" for name in ranked["model"]]
 
     results = []
     for path in model_paths:
         results.append(evaluate_model(path, X_test, y_test))
 
-    comparison = pd.DataFrame(results).sort_values(
-        ["pr_auc", "roc_auc"], ascending=False
-    )
-    comparison.to_csv(OUTPUT_DIR / "evaluation_comparison.csv", index=False)
+    comparison = pd.DataFrame(results)
+    comparison.to_csv(EVAL_DIR / "evaluation_comparison.csv", index=False)
 
-    champion = comparison.iloc[0]["model"]
-    (OUTPUT_DIR / "champion_model.txt").write_text(
-        f"{champion}\nSelection priority: PR-AUC, then ROC-AUC.\n",
-        encoding="utf-8",
-    )
+    if champion:
+        (EVAL_DIR / "champion_model.txt").write_text(
+            f"{champion}\nTraining CV: mean average precision, then mean ROC-AUC.\n",
+            encoding="utf-8",
+        )
+        print(f"Champion candidate: {champion}")
+    else:
+        print("Legacy results. Keeping the existing champion until the next training run.")
 
     print(comparison.to_string(index=False))
-    print(f"\nChampion candidate: {champion}")
-    print(f"Reports written to: {OUTPUT_DIR}")
+    print(f"Reports written to: {EVAL_DIR}")
 
 
 if __name__ == "__main__":

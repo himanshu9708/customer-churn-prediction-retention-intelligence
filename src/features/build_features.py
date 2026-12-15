@@ -1,10 +1,8 @@
 """Phase 6: leakage-safe customer churn feature engineering."""
-from pathlib import Path
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-INPUT_PATH = PROJECT_ROOT / "data" / "processed" / "customer_churn_cleaned.csv"
-OUTPUT_PATH = PROJECT_ROOT / "data" / "processed" / "customer_churn_features.csv"
+from src.config.settings import CLEANED_PATH, FEATURES_PATH
+
 
 TARGET = "Churn"
 ID_COLUMN = "CustomerID"
@@ -52,9 +50,9 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    df = pd.read_csv(INPUT_PATH)
+    df = pd.read_csv(CLEANED_PATH)
     features = engineer_features(df)
-    features.to_csv(OUTPUT_PATH, index=False)
+    features.to_csv(FEATURES_PATH, index=False)
     print(f"Input shape: {df.shape}")
     print(f"Feature dataset shape: {features.shape}")
-    print(f"Output: {OUTPUT_PATH}")
+    print(f"Output: {FEATURES_PATH}")

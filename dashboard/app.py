@@ -1,45 +1,65 @@
-import json
+"""Streamlit entry point. Run from the project root."""
 from pathlib import Path
+import sys
 
 import pandas as pd
 import streamlit as st
+from fastapi import HTTPException
 
 ROOT = Path(__file__).resolve().parents[1]
-RETENTION = ROOT / "docs" / "retention"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-st.set_page_config(page_title="Customer Churn Retention Intelligence", layout="wide")
-st.title("Customer Churn Retention Intelligence")
+from dashboard.analytics import filter_customers, overview, retention, segments
+from dashboard.explanations import show_explanations
+from dashboard.operations import monitoring, performance
+from dashboard.scoring import scoring_page
 
-summary_path = RETENTION / "risk_tier_summary.csv"
-priority_path = RETENTION / "customer_retention_priorities.csv"
+st.set_page_config(page_title="Retention intelligence", page_icon=":material/insights:", layout="wide")
+pages = ["Overview", "Customer analytics", "Single prediction", "Batch prediction",
+         "Retention queue", "Model performance", "SHAP explanations", "API monitoring"]
 
-if not summary_path.exists() or not priority_path.exists():
-    st.warning(
-        "Retention outputs are not available yet. Run Phase 9 first: "
-        "`python -m src.retention.retention_engine`."
-    )
-    st.stop()
 
-summary = pd.read_csv(summary_path)
-customers = pd.read_csv(priority_path)
+@st.cache_resource(max_entries=1)
+def load_snapshot(path, modified):
+    # Shared across reruns. Views should only read this frame.
+    return pd.read_csv(path)
 
-c1, c2, c3 = st.columns(3)
-c1.metric("Customers scored", f"{len(customers):,}")
-c2.metric("High + Critical", f"{customers['risk_tier'].isin(['High', 'Critical']).sum():,}")
-c3.metric("Average churn probability", f"{customers['churn_probability'].mean():.1%}")
 
-st.subheader("Risk distribution")
-st.dataframe(summary, use_container_width=True)
+with st.sidebar:
+    st.header(":material/insights: Retention")
+    st.caption("CUSTOMER INTELLIGENCE")
+    st.divider()
+    page = st.radio("Workspace", pages, key="page", label_visibility="collapsed")
+    st.divider()
+    st.caption("Historical customer data · Local workspace")
 
-st.subheader("Highest-priority customers")
-columns = [
-    "CustomerID", "churn_probability", "risk_tier",
-    "risk_reason", "recommended_action", "retention_priority_score",
-]
-available = [c for c in columns if c in customers.columns]
-st.dataframe(customers[available].head(100), use_container_width=True)
+st.caption(f"RETENTION INTELLIGENCE   /   {pages.index(page) + 1:02d}")
+st.title(page)
 
-st.caption(
-    "Risk tiers and interventions are operating rules from Phase 9. "
-    "They should be validated against real retention outcomes."
-)
+try:
+    if page in ["Single prediction", "Batch prediction"]:
+        scoring_page(page == "Batch prediction")
+    elif page == "Model performance":
+        performance()
+    elif page == "API monitoring":
+        monitoring()
+    else:
+        path = ROOT / "docs/retention/customer_retention_priorities.csv"
+        customers = load_snapshot(path, path.stat().st_mtime_ns)
+        if page == "SHAP explanations":
+            show_explanations(customers)
+        else:
+            selected = filter_customers(customers)
+            if page == "Overview":
+                overview(selected)
+            elif page == "Customer analytics":
+                segments(selected)
+            else:
+                retention(selected)
+except FileNotFoundError:
+    st.warning("This view needs generated reports. Run the pipeline from the project root.")
+except HTTPException:
+    st.warning("The prediction model is unavailable. Check the trained model and champion file.")
+except (ValueError, KeyError) as error:
+    st.warning(f"Unable to display this view. {error}")

@@ -1,10 +1,10 @@
 # Data
 
-The uploaded training CSV is stored at:
+The training CSV stays local. Place your authorized copy at the path below or run `python scripts/demo_data.py` to generate 300 fictional rows for a demo.
 
 `data/raw/customer_churn_dataset-training-master.csv`
 
-Phase 1 only initializes the repository. No cleaning, imputation, feature engineering, or model training has been performed yet.
+Run `python scripts/run_pipeline.py` from the project root to create the cleaned and feature CSVs under `data/processed/`, train the models and generate retention reports.
 
 ## Current dataset snapshot
 

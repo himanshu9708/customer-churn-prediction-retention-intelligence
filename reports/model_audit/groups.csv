@@ -1,0 +1,25 @@
+model,column,group,count,churn_rate,positives,misses,false_alarms
+xgboost,Gender,Female,38229,0.6683669465588951,25551,3,0
+xgboost,Gender,Male,49938,0.4895870879891065,24449,4,0
+xgboost,Contract Length,Annual,35659,0.46106172354805236,16441,2,0
+xgboost,Contract Length,Monthly,17266,1.0,17266,0,0
+xgboost,Contract Length,Quarterly,35242,0.46231768912093524,16293,5,0
+xgboost,Subscription Type,Basic,28494,0.5851407313820454,16673,2,0
+xgboost,Subscription Type,Premium,29854,0.5585181215247538,16674,3,0
+xgboost,Subscription Type,Standard,29819,0.5584694322411885,16653,2,0
+logistic_regression,Gender,Female,38229,0.6683669465588951,25551,2503,944
+logistic_regression,Gender,Male,49938,0.4895870879891065,24449,3337,729
+logistic_regression,Contract Length,Annual,35659,0.46106172354805236,16441,2877,877
+logistic_regression,Contract Length,Monthly,17266,1.0,17266,0,0
+logistic_regression,Contract Length,Quarterly,35242,0.46231768912093524,16293,2963,796
+logistic_regression,Subscription Type,Basic,28494,0.5851407313820454,16673,1889,574
+logistic_regression,Subscription Type,Premium,29854,0.5585181215247538,16674,1985,559
+logistic_regression,Subscription Type,Standard,29819,0.5584694322411885,16653,1966,540
+random_forest,Gender,Female,38229,0.6683669465588951,25551,51,2
+random_forest,Gender,Male,49938,0.4895870879891065,24449,75,2
+random_forest,Contract Length,Annual,35659,0.46106172354805236,16441,66,4
+random_forest,Contract Length,Monthly,17266,1.0,17266,0,0
+random_forest,Contract Length,Quarterly,35242,0.46231768912093524,16293,60,0
+random_forest,Subscription Type,Basic,28494,0.5851407313820454,16673,53,1
+random_forest,Subscription Type,Premium,29854,0.5585181215247538,16674,36,2
+random_forest,Subscription Type,Standard,29819,0.5584694322411885,16653,37,1

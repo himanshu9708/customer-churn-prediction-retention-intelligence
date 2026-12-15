@@ -1,11 +1,6 @@
-"""Validate the raw customer churn dataset."""
-from typing import Any
-
+"""Quality checks for the customer snapshot used for training."""
+import numpy as np
 import pandas as pd
-
-from src.utils.logger import get_logger
-
-logger = get_logger(__name__)
 
 REQUIRED_COLUMNS = [
     "CustomerID", "Age", "Gender", "Tenure", "Usage Frequency",
@@ -13,60 +8,86 @@ REQUIRED_COLUMNS = [
     "Contract Length", "Total Spend", "Last Interaction", "Churn",
 ]
 
-EXPECTED_NUMERIC_COLUMNS = [
-    "CustomerID", "Age", "Tenure", "Usage Frequency", "Support Calls",
-    "Payment Delay", "Total Spend", "Last Interaction", "Churn",
-]
-
-EXPECTED_CATEGORICAL_COLUMNS = [
-    "Gender", "Subscription Type", "Contract Length",
-]
+CATEGORIES = {
+    "Gender": ["Female", "Male"],
+    "Subscription Type": ["Basic", "Standard", "Premium"],
+    "Contract Length": ["Annual", "Monthly", "Quarterly"],
+}
 
 
-def validate_columns(df: pd.DataFrame) -> None:
-    """Check that all project-required columns are present."""
-    missing_columns = [col for col in REQUIRED_COLUMNS if col not in df.columns]
-    if missing_columns:
-        raise ValueError(f"Missing required columns: {missing_columns}")
+def normalize_text(df):
+    data = df.copy()
+    for column in CATEGORIES:
+        if column in data:
+            text = data[column].astype("string").str.strip()
+            data[column] = text.replace("", pd.NA)
+    return data
 
 
-def validate_data_types(df: pd.DataFrame) -> None:
-    """Check that raw fields have compatible data types."""
-    for column in EXPECTED_NUMERIC_COLUMNS:
-        if not pd.api.types.is_numeric_dtype(df[column]):
-            raise TypeError(f"Column '{column}' should be numeric, found {df[column].dtype}.")
-
-    for column in EXPECTED_CATEGORICAL_COLUMNS:
-        if not pd.api.types.is_object_dtype(df[column]):
-            raise TypeError(f"Column '{column}' should be text-like, found {df[column].dtype}.")
-
-
-def validate_target_values(df: pd.DataFrame) -> None:
-    """Check that observed non-null churn labels are binary."""
-    values = set(df["Churn"].dropna().unique())
-    if not values.issubset({0, 1}):
-        raise ValueError(f"Unexpected Churn values: {sorted(values)}. Expected only 0 and 1.")
-
-
-def get_validation_report(df: pd.DataFrame) -> dict[str, Any]:
-    """Return validation findings without changing the raw dataframe."""
-    validate_columns(df)
-    validate_data_types(df)
-    validate_target_values(df)
-
-    missing_values = df.isna().sum()
+def inspect_data(df):
+    data = normalize_text(df)
+    missing = data.isna().sum()
+    errors = []
     report = {
-        "row_count": len(df),
-        "column_count": len(df.columns),
-        "missing_value_columns": {
-            column: int(count) for column, count in missing_values.items() if count > 0
-        },
-        "duplicate_rows": int(df.duplicated().sum()),
-        "churn_values": sorted(df["Churn"].dropna().unique().tolist()),
-        "status": "passed",
+        "row_count": len(data),
+        "column_count": len(data.columns),
+        "missing_value_columns": {k: int(v) for k, v in missing.items() if v},
+        "duplicate_rows": int(data.duplicated().sum()),
+        "errors": errors,
+        "status": "failed",
     }
-    logger.info(
-        "Validation passed: %s rows, %s columns, %s duplicate rows.",
-        report["row_count"], report["column_count"], report["duplicate_rows"]
-    )
+    absent = sorted(set(REQUIRED_COLUMNS) - set(data.columns))
+    extra = sorted(set(data.columns) - set(REQUIRED_COLUMNS))
+    if absent:
+        errors.append(f"Missing required columns: {absent}")
+    if extra or data.columns.has_duplicates:
+        errors.append(f"Unexpected or duplicate columns: {extra}")
+    if data.empty:
+        errors.append("No customer rows found")
+    if errors:
+        return report
+
+    for column in REQUIRED_COLUMNS:
+        values = data[column]
+        if column in CATEGORIES:
+            invalid = values.notna() & ~values.isin(CATEGORIES[column])
+        else:
+            numbers = pd.to_numeric(values, errors="coerce")
+            invalid = values.notna() & (~np.isfinite(numbers) | (numbers < 0))
+            if column != "Total Spend":
+                invalid |= numbers.notna() & (numbers != numbers.round())
+            if column == "Churn":
+                invalid |= values.notna() & ~numbers.isin([0, 1])
+            data[column] = numbers
+        if invalid.any():
+            errors.append(f"{column}: {int(invalid.sum())} invalid values")
+
+    labeled = data.dropna(subset=["Churn"])
+    report["churn_values"] = sorted(labeled["Churn"].drop_duplicates().tolist()) if not errors else []
+    if labeled.empty:
+        errors.append("No labeled customers available")
+    else:
+        if labeled["CustomerID"].isna().any():
+            errors.append("Missing CustomerID on labeled rows")
+        for column in REQUIRED_COLUMNS:
+            if labeled[column].isna().all():
+                errors.append(f"{column} is missing for all labeled customers")
+
+    ids = labeled["CustomerID"].dropna()
+    report["repeated_customer_ids"] = int(ids[ids.duplicated()].nunique())
+    distinct = labeled.drop_duplicates()
+    conflicts = distinct.loc[distinct["CustomerID"].duplicated(), "CustomerID"].nunique()
+    report["conflicting_customer_ids"] = int(conflicts)
+    if conflicts:
+        errors.append(f"{conflicts} customer IDs have conflicting records")
+    report["eligible_rows"] = len(distinct)
+    if not errors:
+        report["status"] = "passed"
+    return report
+
+
+def get_validation_report(df):
+    report = inspect_data(df)
+    if report["errors"]:
+        raise ValueError("; ".join(report["errors"]))
     return report

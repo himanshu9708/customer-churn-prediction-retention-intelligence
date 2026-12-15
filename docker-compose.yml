@@ -1,41 +1,48 @@
 services:
-  postgres:
-    image: postgres:16
-    container_name: churn-postgres
-    environment:
-      POSTGRES_DB: churn_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d churn_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   api:
-    build:
-      context: .
-      dockerfile: docker/api.Dockerfile
-    container_name: churn-api
-    depends_on:
-      postgres:
-        condition: service_healthy
+    build: .
+    image: "${COMPOSE_PROJECT_NAME:-churn}-app"
+    environment:
+      API_KEY: ${API_KEY:-}
+      API_REQUESTS_PER_MINUTE: ${API_REQUESTS_PER_MINUTE:-60}
+    volumes:
+      - ./models:/app/models:ro
+      - ./docs/model_evaluation:/app/docs/model_evaluation:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
 
   dashboard:
-    build:
-      context: .
-      dockerfile: docker/dashboard.Dockerfile
-    container_name: churn-dashboard
+    image: "${COMPOSE_PROJECT_NAME:-churn}-app"
+    command: ["streamlit", "run", "dashboard/app.py", "--server.address=0.0.0.0", "--server.headless=true", "--browser.gatherUsageStats=false"]
+    environment:
+      API_KEY: ${API_KEY:-}
+      CHURN_API_HOST: api
+    volumes:
+      - ./models:/app/models:ro
+      - ./docs/model_evaluation:/app/docs/model_evaluation:ro
+      - ./docs/retention:/app/docs/retention:ro
     depends_on:
       - api
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
     ports:
-      - "8501:8501"
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
 
-volumes:
-  postgres_data:
+  train:
+    profiles: ["training"]
+    image: "${COMPOSE_PROJECT_NAME:-churn}-app"
+    command: ["python", "scripts/run_pipeline.py"]
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./docs:/app/docs
+      - ./reports:/app/reports
+      - ./logs:/app/logs

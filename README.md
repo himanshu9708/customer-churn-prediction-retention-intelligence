@@ -1,182 +1,116 @@
-# Customer Churn Prediction & Retention Intelligence
+# Customer churn prediction and retention intelligence
 
-End-to-end Data Science + ML Engineering project built in phases.
+Which customers might leave, and who should a retention team contact first? This project trains three classifiers on a customer snapshot, ranks customers by estimated churn risk and suggests outreach using simple business rules. FastAPI serves predictions. Streamlit lets you inspect the data, score new customers and download a priority list.
 
-## Business goal
+![Streamlit overview showing 440,832 customers, risk distribution and filters](docs/screenshots/overview.jpg)
 
-Predict customer churn probability and convert the prediction into:
+## What the model learned
 
-**Prediction → Risk → Reason → Retention Action**
+XGBoost made seven mistakes on the 88,167-row test split. That result deserves scrutiny. Every monthly subscriber in the supplied snapshot was labeled as churned. Four other conditions also perfectly identified churn within their respective groups. Together, these five conditions covered **94.53% of all churners**.
 
-The project follows the architecture and development rules defined in the provided project specification. Phase 1 intentionally does **not** implement data cleaning, EDA, SQL, feature engineering, model training, API, or dashboard logic.
+| Model | Test accuracy | Precision | Recall | ROC-AUC |
+|---|---:|---:|---:|---:|
+| Logistic regression | 91.48% | 96.35% | 88.32% | 0.967300 |
+| Random forest | 99.85% | 99.99% | 99.75% | 0.999996 |
+| XGBoost | 99.9921% | 100% | 99.986% | 0.999999776 |
 
-## Phase 1 completed
+Precision and recall use a 0.50 cutoff. See the [unrounded comparison](reports/model_audit/model_comparison.csv).
 
-- Repository structure
-- Basic configuration
-- Simple logger
-- `.gitignore`
-- `.env.example`
-- `requirements.txt`
-- `pyproject.toml`
-- README
-- Placeholder modules
-- Uploaded CSV placed in `data/raw/`
+Removing support calls, total spend, payment delay, contract length, age and their derived features reduced XGBoost ROC-AUC to **0.667**. The [model audit](reports/model_audit/README.md) includes the feature removal experiment, shuffled-label checks and calibration results.
 
-## Uploaded dataset
-
-- Rows: 440,833
-- Columns: 12
-- Target: `Churn`
-- Raw columns: CustomerID, Age, Gender, Tenure, Usage Frequency, Support Calls, Payment Delay, Subscription Type, Contract Length, Total Spend, Last Interaction, Churn
+![Observed and predicted churn by contract length in the dashboard](docs/screenshots/analytics.jpg)
 
 ## Architecture
 
-```text
-Raw Customer Data
-      ↓
-Python / Pandas
-      ↓
-Data Cleaning
-      ↓
-EDA
-      ↓
-SQL Database
-      ↓
-Feature Engineering
-      ↓
-Train/Test Split
-      ↓
-ML Pipeline
-      ↓
-Logistic Regression / Random Forest / XGBoost
-      ↓
-Model Evaluation
-      ↓
-Churn Probability
-      ↓
-Risk Segmentation
-      ↓
-Retention Recommendation
-      ↓
-FastAPI
-      ↓
-Streamlit
-      ↓
-Docker / Deployment
+```mermaid
+flowchart TD
+    A[Raw CSV] --> B[Validate and clean]
+    B --> C[Engineer features]
+    C --> D[Stratified split]
+    D --> E[Five-fold training and model selection]
+    D --> F[Holdout evaluation]
+    E --> F
+    E --> G[Saved model]
+    G --> H[FastAPI]
+    G --> I[Streamlit]
+    G --> J[Retention rules and scoring]
+    J --> K[Priority CSV]
+    K --> I
 ```
 
-## Important rule
+The raw file contains 440,833 rows. Cleaning removes one unlabeled row. Customer IDs stay out of the model. Each training fold fits its own imputation, scaling and category encoding. The selection rule compares mean average precision, breaking ties with mean ROC-AUC. The dashboard can score locally even when the API is offline.
 
-Do not claim a model is best before evaluation. Do not use test data for training. Do not treat correlation or model explanations as causation.
+## Run locally
 
-## Run later
-
-Create a Python 3.11+ virtual environment and install:
+Use Python 3.12. Run these commands from the project folder in a macOS or Linux terminal. On macOS, install OpenMP with `brew install libomp` if XGBoost reports a missing `libomp.dylib`.
 
 ```bash
-python -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python scripts/setup_api_key.py
+python -m pytest
 ```
 
-Windows activation:
+On Windows, create the environment with `py -3.12 -m venv .venv` and activate with `.venv\Scripts\Activate.ps1` in PowerShell. The shell checks below require Bash or a compatible shell.
 
-```powershell
-.venv\Scripts\activate
-```
-
-The actual data pipeline starts in Phase 2.
-
-## Development workflow
-
-Each phase should be committed separately with a meaningful commit message. Continue to the next phase only after the current phase has been validated.
-
-## Phase 3
-Data cleaning has been implemented and validated against the uploaded CSV.
-
-## Testing
-
-Run the full test suite:
+**First run** — The original CSV is excluded from this version. For a demo, run `python scripts/demo_data.py` before training. This creates 300 fictional rows and will produce different results from the published audit. To reproduce the original results, place the [12-column CSV](docs/data_dictionary.md) at `data/raw/customer_churn_dataset-training-master.csv`. If the trained models and retention reports are already present, skip training to preserve them. A fresh checkout needs this step because generated models and customer-level outputs are ignored by Git.
 
 ```bash
-pytest -q
-```
-
-Run the structural validation:
-
-```bash
-sh scripts/check_project.sh
-```
-
-GitHub Actions runs these checks automatically for pushes and pull requests to `main`.
-
-
-# Customer Churn Prediction & Retention Intelligence
-
-## What this project does
-
-This project builds an end-to-end customer churn system that goes beyond binary churn prediction. It:
-
-1. Ingests and validates customer data.
-2. Cleans and analyzes the dataset.
-3. Engineers leakage-safe features.
-4. Trains Logistic Regression, Random Forest and XGBoost models.
-5. Evaluates models using ROC-AUC, PR-AUC, precision, recall and F1.
-6. Selects a champion model.
-7. Converts churn probabilities into customer risk tiers.
-8. Generates transparent retention recommendations.
-9. Serves predictions through FastAPI.
-10. Presents retention priorities through Streamlit.
-11. Provides Docker-based local deployment.
-12. Runs automated tests through GitHub Actions.
-
-## Quick start
-
-```bash
-pip install -r requirements.txt
-sh scripts/check_project.sh
-pytest -q
 python scripts/run_pipeline.py
 ```
 
-## Run the application
+This regenerates processed data, models, evaluation reports and retention scores. To check only the input file, use `python -m src.data.run_ingestion`. To test the full workflow on 300 fictional rows in a temporary folder, use `sh scripts/check_install.sh`.
 
-API:
-
-```bash
-uvicorn api.main:app --reload
-```
-
-Dashboard:
+Start the dashboard in the activated environment.
 
 ```bash
-streamlit run dashboard/app.py
+streamlit run dashboard/app.py --server.address 127.0.0.1
 ```
 
-Docker:
+Open [Streamlit](http://127.0.0.1:8501). Try **Customer analytics** to compare contract types, **Batch prediction** to download a sample CSV and score up to 100 rows, or **Retention queue** to select a customer and inspect their SHAP explanation. The other views cover individual predictions, model comparisons and API monitoring.
+
+For API access, activate the same environment in a second terminal.
 
 ```bash
-docker compose build
-docker compose up
+uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
-## Project architecture
+Open [API docs](http://127.0.0.1:8000/docs), choose **Authorize** and enter the value of `API_KEY` from the local `.env`. Keep this file private. The [API guide](docs/api/README.md) includes a Python request example, batch format, limits and errors.
 
-See `docs/architecture/README.md`.
+## Run with Docker
 
-## Reproducibility
+Start Docker Desktop or Docker Engine with Compose v2. To check a second machine without installing Python or copying customer records, use the [isolated Docker check](docs/deployment/README.md).
 
-See `docs/project/REPRODUCIBILITY.md`.
+```bash
+sh scripts/check_install.sh docker
+```
 
-## Important modeling notes
+For the full application, put the CSV in the path above. If you have no local key, create a private `.env` file with `API_KEY=` followed by a long random value. The local setup script can also generate it. Run training on a fresh checkout or when model library versions differ. Training overwrites generated outputs.
 
-- Accuracy is not used as the sole model-selection criterion.
-- PR-AUC and recall are emphasized because the business objective is retention.
-- Test data is kept separate from fitting and preprocessing.
-- Risk thresholds are operating assumptions and should be calibrated with real campaign economics.
-- Retention recommendations are transparent rules, not causal claims.
+```bash
+docker compose build api
+docker compose run --rm train
+docker compose up -d --wait
+docker compose exec -T dashboard python -m scripts.check_app
+docker compose down
+```
 
-## Current scope
+Leave out the final command while using the app. The URLs are the same as for local setup. Both services share one image and read generated files through read-only mounts. The training service writes its outputs into the project folder.
 
-This repository is a local, reproducible ML application prototype. Full enterprise production deployment would additionally require authentication, secrets management, monitoring, model registry/versioning, CI/CD deployment, TLS, scaling, database migrations and operational controls.
+## Limitations
+
+- This dataset has no observation dates or defined prediction horizon. The original holdout also influenced earlier model choices. Test on a separately collected, later cohort before using the scores for outreach.
+- The overview includes training customers. Its counts describe the snapshot. They do not measure future accuracy or campaign impact.
+- SHAP values explain model behavior in log-odds. Age and gender influence scores and merit review. Rule-based recommendations have no measured causal effect. SHAP currently requires XGBoost.
+- This is a local portfolio application. Streamlit has no sign-in, and API limits and counters apply to one worker. Keep customer records private and use only trusted model files.
+
+## Where to look
+
+| Location | Purpose |
+|---|---|
+| [Pipeline](scripts/run_pipeline.py) | Execution order and logging |
+| [Data checks](docs/cleaning_decisions.md) | Invalid records, duplicates and dataset fingerprints |
+| [Modeling](docs/modeling.md) | Training, evaluation, cost scenarios and audit commands |
+| [Explanations](src/explainability/shap_analysis.py) | Run `python -m src.explainability.shap_analysis` for a summary and waterfall chart |
+| [Tests](docs/testing/README.md) | Local checks and automated workflow |

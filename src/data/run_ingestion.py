@@ -1,12 +1,9 @@
 """Run Phase 2 raw-data ingestion and validation."""
-from src.data.ingestion import load_raw_data
-from src.data.validation import get_validation_report
+from src.data.quality import check_dataset
 
 
 def main() -> None:
-    df = load_raw_data()
-    report = get_validation_report(df)
-
+    report = check_dataset()
     print("\n=== Phase 2 Validation Report ===")
     print(f"Rows: {report['row_count']:,}")
     print(f"Columns: {report['column_count']}")

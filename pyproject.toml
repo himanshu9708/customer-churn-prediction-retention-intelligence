@@ -7,7 +7,3 @@ name = "customer-churn-retention-intelligence"
 version = "0.1.0"
 description = "Customer churn prediction and retention intelligence system"
 requires-python = ">=3.11"
-
-[tool.pytest.ini_options]
-pythonpath = ["."]
-testpaths = ["tests"]

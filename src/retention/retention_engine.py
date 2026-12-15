@@ -1,43 +1,27 @@
 """Phase 9: convert churn probabilities into retention intelligence."""
-from pathlib import Path
 import json
 import joblib
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_PATH = PROJECT_ROOT / "data" / "processed" / "customer_churn_features.csv"
-RAW_PATH = PROJECT_ROOT / "data" / "processed" / "customer_churn_cleaned.csv"
-MODEL_DIR = PROJECT_ROOT / "models"
-EVAL_DIR = PROJECT_ROOT / "docs" / "model_evaluation"
+from src.retention.recommendations import RISK_THRESHOLDS, recommendation, risk_tier
+from src.config.settings import CLEANED_PATH, FEATURES_PATH, MODEL_DIR, EVAL_DIR, PROJECT_ROOT
 OUTPUT_DIR = PROJECT_ROOT / "docs" / "retention"
 
-RISK_THRESHOLDS = {"critical": 0.80, "high": 0.60, "medium": 0.40}
-
-def risk_tier(p):
-    if p >= RISK_THRESHOLDS["critical"]: return "Critical"
-    if p >= RISK_THRESHOLDS["high"]: return "High"
-    if p >= RISK_THRESHOLDS["medium"]: return "Medium"
-    return "Low"
-
 def intervention(row):
-    reasons, actions = [], []
-    if row["Support Calls"] >= 6:
-        reasons.append("high support-call volume"); actions.append("proactive service recovery")
-    if row["Payment Delay"] >= 15:
-        reasons.append("high payment delay"); actions.append("billing/payment assistance")
-    if row["Contract Length"] == "Monthly":
-        reasons.append("monthly contract"); actions.append("contract-retention offer")
-    if row["Usage Frequency"] <= 10:
-        reasons.append("low usage frequency"); actions.append("product-engagement campaign")
-    if row["Tenure"] <= 6:
-        reasons.append("short tenure"); actions.append("onboarding intervention")
-    if not actions:
-        actions.append("standard retention outreach")
+    payload = {
+        "support_calls": row["Support Calls"],
+        "payment_delay": row["Payment Delay"],
+        "contract_length": row["Contract Length"],
+        "usage_frequency": row["Usage Frequency"],
+        "tenure": row["Tenure"],
+    }
+    reason, action = recommendation(payload)
     return pd.Series({
-        "risk_reason": "; ".join(reasons) if reasons else "no dominant rule-based risk signal",
-        "recommended_action": "; ".join(actions),
-        "intervention_priority": "multi-factor intervention" if len(actions) > 1 else actions[0],
+        "risk_reason": reason,
+        "recommended_action": action,
+        "intervention_priority": "multi-factor intervention" if "; " in action else action,
     })
+
 
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -49,14 +33,14 @@ def main():
     if not model_path.exists():
         raise FileNotFoundError(f"Missing model artifact: {model_path}. Run Phase 7 training.")
 
-    df = pd.read_csv(DATA_PATH)
+    df = pd.read_csv(FEATURES_PATH)
     model = joblib.load(model_path)
     X = df.drop(columns=["Churn"])
     probabilities = model.predict_proba(X)[:, 1]
 
     output = df.copy()
-    if RAW_PATH.exists():
-        ids = pd.read_csv(RAW_PATH, usecols=["CustomerID"])["CustomerID"]
+    if CLEANED_PATH.exists():
+        ids = pd.read_csv(CLEANED_PATH, usecols=["CustomerID"])["CustomerID"]
         if len(ids) == len(output):
             output.insert(0, "CustomerID", ids)
 

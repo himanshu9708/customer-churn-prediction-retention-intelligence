@@ -1,72 +1,20 @@
-# Phase 11 — Productionization & Docker
+# Docker verification
 
-## Services
-
-| Service | Purpose | Port |
-|---|---|---:|
-| PostgreSQL | Persistent relational data | 5432 |
-| FastAPI | Prediction API | 8000 |
-| Streamlit | Retention dashboard | 8501 |
-
-## Local Docker startup
-
-From the project root:
+Use Docker with Compose v2 supporting `up --wait` and a POSIX shell. Run from the project root. The check needs network access for the Python image, system packages and Python dependencies on first build.
 
 ```bash
-docker compose build
-docker compose up
+docker info
+docker compose --profile training config -q
+sh scripts/check_install.sh docker
 ```
 
-API:
+The script builds a shared image in a temporary project, uses random loopback ports and generates its own temporary API key and 300 fictional customers. It trains inside the image, waits for the API and Streamlit health checks, and calls the API from the dashboard container. It checks readiness, key enforcement, matching single and batch results, the Streamlit health endpoint and dashboard rendering. It stops the temporary services and removes the temporary project on exit.
+
+A successful check prints both messages and exits with status zero.
 
 ```text
-http://localhost:8000
+API readiness, authentication and scoring passed
+Dashboard overview and prediction passed
 ```
 
-API documentation:
-
-```text
-http://localhost:8000/docs
-```
-
-Dashboard:
-
-```text
-http://localhost:8501
-```
-
-## Health check
-
-```bash
-curl http://localhost:8000/health
-```
-
-Expected:
-
-```json
-{"status":"ok"}
-```
-
-## Local non-Docker validation
-
-```bash
-sh scripts/check_project.sh
-```
-
-## Production limitations
-
-This phase makes the project reproducible locally with containers. It does not claim full production readiness.
-
-Still required for a real deployment:
-
-- authentication and authorization
-- HTTPS/TLS
-- secrets management
-- centralized logging
-- metrics and alerting
-- model registry/versioning
-- CI/CD
-- autoscaling
-- backup and disaster recovery
-- database migrations
-- cloud deployment configuration
+If the daemon is unreachable, start Docker Desktop or Docker Engine and confirm that `docker info` shows a server. Configuration validation alone cannot prove that the containers run. For a full local deployment, use the [main instructions](../../README.md#run-with-docker). For startup problems inspect `docker compose ps` and `docker compose logs api dashboard`. Keep the key private.

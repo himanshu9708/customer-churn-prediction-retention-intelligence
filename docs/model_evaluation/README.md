@@ -14,11 +14,13 @@ The evaluator:
 4. Evaluates precision, recall, and F1 at the default 0.50 threshold.
 5. Generates a threshold table from 0.10 to 0.90.
 6. Computes permutation importance on a bounded test sample.
-7. Selects a champion candidate by PR-AUC, then ROC-AUC.
+7. Ranks candidates by mean training-fold average precision, then mean training-fold ROC-AUC. Older reports lacking these values keep their current champion.
+
+The evaluator also reports Brier loss, weighted absolute calibration error in ten equal-width bins, lift in the top decile and the fraction of scores at or beyond 1% and 99%. Empty bins are omitted. Ties at the targeting cutoff share the remaining places proportionally.
 
 ## Threshold policy
 
-The 0.50 threshold is a baseline, not a final business decision. Retention campaigns have costs, so the final threshold should be selected using campaign capacity and the relative cost of false negatives versus false positives.
+The 0.50 threshold is a baseline. Test threshold tables are descriptive only. Use the training-fold cost scenarios to compare decisions. Retention campaigns have costs, so the final threshold should be selected using campaign capacity and the relative cost of false negatives versus false positives.
 
 ## Explainability
 

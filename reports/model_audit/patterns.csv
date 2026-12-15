@@ -1,0 +1,8 @@
+rule,customers,churned,churn_rate
+age_above_50,81654,81654,1.0
+support_calls_above_5,118513,118513,1.0
+payment_delay_above_20,84030,84030,1.0
+spend_below_500,115796,115796,1.0
+monthly_contract,87104,87104,1.0
+any_rule,236320,236320,1.0
+remaining,204512,13679,0.06688605069629167

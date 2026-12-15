@@ -7,7 +7,8 @@ Use Python 3.12.
 Create/activate your environment, then:
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python scripts/setup_api_key.py
 ```
 
 ## 2. Validate the repository
@@ -25,7 +26,7 @@ From the project root:
 python scripts/run_pipeline.py
 ```
 
-The orchestrator calls the existing ingestion, cleaning, training, evaluation and retention modules in order.
+The orchestrator calls the existing ingestion, cleaning, feature engineering, training, evaluation and retention modules in order.
 
 ## 4. Start the API
 
@@ -48,8 +49,9 @@ streamlit run dashboard/app.py
 ## 6. Docker
 
 ```bash
-docker compose build
-docker compose up
+docker compose build api
+docker compose up -d --wait
+docker compose exec -T dashboard python -m scripts.check_app
 ```
 
 ## Reproducibility controls
@@ -58,7 +60,7 @@ docker compose up
 - Stratified test split: `20%`
 - Five-fold stratified cross-validation
 - Model preprocessing is inside sklearn pipelines
-- Model comparison prioritizes PR-AUC and then ROC-AUC
+- Model selection uses mean training-fold average precision and then mean training-fold ROC-AUC
 - Risk thresholds are explicitly defined in the retention engine
 
 ## Important
